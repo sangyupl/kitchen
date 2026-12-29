@@ -28,6 +28,7 @@ describe('what the owner may have left in the box', () => {
     ['a suggestion taken over', ['\t']],
     ['Backspace after the cursor moved', ['a', '\x1b[D', '\x7f']],
     ['Ctrl+U on more than one line', ['a', '\n', 'b', '\x15']],
+    ['Ctrl+U below a Shift+Enter', ['a', '\x1b\r', 'b', '\x15']],
     ['Ctrl+U on a wrapped line', ['x'.repeat(120), '\x15']],
     ['a backslash before Enter', ['a\\', '\r']],
     ['Esc on text', ['h', '\x1b']],
@@ -43,7 +44,8 @@ describe('what the owner may have left in the box', () => {
     ['shell mode after Ctrl+C', ['!', 'l', 's', '\x03']],
     ['Ctrl+C on an earlier message or a paste: it may have been a shell command', ['\x1b[A', '\x03']],
     ['Down, then Enter: a row below the box', ['\x1b[B', '\r']],
-    ['one Esc: a second one opens a list', ['\x1b']]
+    ['one Esc: a second one opens a list', ['\x1b']],
+    ['Alt+V: a picture may be in the box', ['\x1bv']]
   ])('maybe something: %s', (_, keys) => expect(draft(keys)).toBe(true))
 
   it('nothing but a sent message ends the doubt about agent view', () => {

@@ -15,8 +15,8 @@ const REPORTS = /\x1b\[(?:[IO]|<[\d;]+[Mm]|M[^]{3}|[?>=]?[\d;]*[cn]|\??[\d;]+R|[
 const KEY = /\x1b\[[\d;]*[ -/]*[@-~]|\x1bO[^]|\x1b[^]?|[\x00-\x1f\x7f]|[^\x00-\x1f\x7f]+/g
 // Only keys known to change nothing: Shift+Tab, page up and down, Ctrl+L, Ctrl+T. Not Ctrl+O (transcript) or Left (agent view of an empty box).
 const HARMLESS = /^(?:\x1b\[(?:Z|[56]~)|[\x0c\x14])$/
-// These may fill the box, or change it, but stay in it: up, right, Home, End, Delete, Tab, Esc, Ctrl+V, A, E, K, W; and Left when there is text
-const STAYS = /^(?:\x1b(?:[[O][ACHF]|\[3~)?|[\t\x16\x01\x05\x0b\x17])$/
+// These may fill the box, or change it, but stay in it: up, right, Home, End, Delete, Tab, Esc, Ctrl+V, Alt+V (a picture), Ctrl+A, E, K, W; and Left when there is text
+const STAYS = /^(?:\x1b(?:[[O][ACHF]|\[3~|v)?|[\t\x16\x01\x05\x0b\x17])$/
 export const LEFT = /^\x1b[[O]D$/
 const IN_MENU = /^(?:\x1b(?:[[O][ABC])?|[1-9\x7f])$/ // the rest may come after a command that opened none
 // Tried with Claude Code 2.1.357: Ctrl+C takes the text but not the shell mode of a "!", and what comes next runs as a command.
@@ -54,7 +54,7 @@ function one(b: Box, k: string, idle: boolean, cols: number, now: number): Box {
   if (menu && (idle || k !== '\x1b') && /^(?:[\x00-\x1f\x7f]|[1-9]$)/.test(k)) return { text, entered: now, away: away || !IN_MENU.test(k) }
   if (k === '\n' || k === '\x1b\r' || !/^[\x00-\x1f\x7f]/.test(k)) {
     if (/^[1-9]$/.test(k) && text === '' && !idle) return b // the answer to a question
-    return text === null || entered ? unsure : { text: text + k, entered: 0 }
+    return text === null || entered ? unsure : { text: text + (k === '\x1b\r' ? '\n' : k), entered: 0 }
   }
   if (text === null && /[\x7f\x15]/.test(k)) return { ...b, pasted: false } // it may have taken the whole paste
   if (k === '\x7f') return entered || !text ? b : { text: Array.from(text).slice(0, -1).join(''), entered: 0 }

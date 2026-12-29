@@ -51,8 +51,29 @@ export function holdRefit(on: boolean): void {
   if (!on) for (const t of terms.values()) t.refit?.()
 }
 
-/** Plain F6 moves the focus and never reaches Claude; every other key does. */
+/** Plain F6 moves the focus and never reaches Claude. */
 export const isF6 = (e: KeyboardEvent): boolean => e.key === 'F6' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey
+
+/** False = not for Claude: F6 (its key-up too), copy, paste and Shift+Enter work as in other Windows programs. */
+function forClaude(term: Terminal, e: KeyboardEvent): boolean {
+  if (isF6(e)) return false
+  if (e.isComposing || e.altKey || e.metaKey) return true
+  // keyCode: the letter also on a Greek or Cyrillic keyboard
+  if (e.ctrlKey && e.keyCode === 86) return false // the browser's own paste follows, which xterm hands on
+  if (e.ctrlKey && e.keyCode === 67 && (e.repeat || term.hasSelection())) {
+    e.preventDefault()
+    // cleared once copied, so the next Ctrl+C stops Claude again
+    // held down it counts once: a repeat would stop Claude, two would close it
+    if (e.type === 'keydown' && !e.repeat) void navigator.clipboard.writeText(term.getSelection()).then(() => term.clearSelection(), () => {})
+    return false
+  }
+  if (e.shiftKey && !e.ctrlKey && e.key === 'Enter') {
+    e.preventDefault()
+    if (e.type === 'keydown') term.input('\x1b\r') // Claude's new line
+    return false
+  }
+  return true
+}
 
 // Created on first use so pty output that arrives before the pane exists is not lost.
 function ensure(id: string): Term {
@@ -74,7 +95,7 @@ function ensure(id: string): Term {
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
-    term.attachCustomKeyEventHandler((e) => !isF6(e)) // its key-up too
+    term.attachCustomKeyEventHandler((e) => forClaude(term, e))
     term.onData((d) => window.wall.write(id, d))
     t = { term, fit, opened: false }
     terms.set(id, t)
@@ -88,6 +109,17 @@ export function mountTerminal(id: string, host: HTMLElement): void {
   const t = ensure(id)
   t.term.open(host)
   t.opened = true
+  // a picture has no text to paste: Alt+V makes Claude take it from the clipboard itself
+  host.addEventListener('paste', (e) => {
+    const c = e.clipboardData
+    const text = c?.getData('text/plain') ?? ''
+    const picture = !text && Array.from(c?.items ?? []).some((i) => i.type.startsWith('image/'))
+    if (!picture && !text.includes('\x1b')) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (picture) t.term.input('\x1bv')
+    else t.term.paste(text.replaceAll('\x1b', '')) // a hidden code could end the paste early and press Enter
+  }, true)
   const refit = (): void => {
     if (held || !host.clientWidth || !host.clientHeight) return
     t.fit.fit()

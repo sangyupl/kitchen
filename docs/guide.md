@@ -41,7 +41,10 @@ The left column holds **Needs you**, **Agents** (by project) and **Your to-dos**
 - Clicking an agent opens its panel in a tab, or switches to that tab. A tab turns gold when its agent needs you.
 - ✕ on a tab (point at the tab to see it) closes the tab, and the agent keeps running. Stop ends the agent.
 - A click on a link in a terminal opens it in your browser. Point at it first to see its real address.
-- In a terminal every key goes to Claude except `F6`, which moves to the tab and back. On a tab, the left and right arrow keys switch between tabs.
+- `Ctrl+T` starts a new agent. `Ctrl+W` closes the tab you are in, and the agent keeps running.
+- In a terminal, `Ctrl+C` copies the selected text; with nothing selected it goes to Claude, which stops or clears. If dragging selects nothing, hold Shift while you drag. `Ctrl+V` pastes text or a picture, and `Shift+Enter` starts a new line. A right-click has Copy and Paste too.
+- `Ctrl` with `+`, `-` or `0` zooms the window.
+- The other keys in a terminal go to Claude, except `F6`, which moves to the tab and back. On a tab, the left and right arrow keys switch between tabs.
 - In an idle agent's empty prompt box the Left arrow does nothing. There it would open Claude Code's agent view and move the session out of Kitchen.
 - The lines Doing, Now and Next are made by simple rules. With summaries on, Claude Haiku writes them, and a Next that starts with "Probably" is a guess. After a failed call Kitchen waits 5 minutes.
 

@@ -467,6 +467,9 @@ function closePanel(id: string): void {
   if (had && !$('panels').contains(document.activeElement)) (tabEls.get(active)?.b ?? agentRow(id) ?? $('groups').querySelector<HTMLElement>('.arow'))?.focus()
 }
 
+/** Ctrl+W: as the tab's Close. */
+export const closeActive = (): void => void (active && closePanel(active))
+
 const tabEls = new Map<string, { el: HTMLElement; b: HTMLButtonElement; x: HTMLButtonElement }>()
 const tabBar = document.createElement('div')
 tabBar.className = 'ptabs'

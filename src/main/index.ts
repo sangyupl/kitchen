@@ -1,4 +1,4 @@
-import { app, dialog, shell, BrowserWindow, ipcMain, safeStorage, session, type OpenDialogOptions } from 'electron'
+import { app, dialog, shell, BrowserWindow, ipcMain, Menu, safeStorage, session, type OpenDialogOptions } from 'electron'
 import { join, dirname } from 'path'
 import icon from '../../resources/icon.png?asset'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -71,6 +71,25 @@ function createWindow(): void {
     if (url !== mainWindow.webContents.getURL()) e.preventDefault()
   })
 
+  // Ctrl with +, - and 0 zoom, also from inside a terminal
+  mainWindow.webContents.on('before-input-event', (e, k) => {
+    if (k.type !== 'keyDown' || !k.control || k.alt || k.meta) return
+    const step = { '+': 0.5, '=': 0.5, '-': -0.5, '0': 0 }[k.key]
+    if (step === undefined) return
+    e.preventDefault()
+    const wc = mainWindow.webContents
+    wc.setZoomLevel(step && Math.max(-3, Math.min(5, wc.getZoomLevel() + step)))
+  })
+  mainWindow.webContents.on('context-menu', (_e, p) => {
+    const { canCut, canCopy, canPaste } = p.editFlags
+    if (!p.isEditable && !p.selectionText) return
+    Menu.buildFromTemplate([
+      ...(p.isEditable ? [{ role: 'cut' as const, enabled: canCut }] : []),
+      { role: 'copy', enabled: canCopy },
+      ...(p.isEditable ? [{ role: 'paste' as const, enabled: canPaste }] : [])
+    ]).popup({ window: mainWindow })
+  })
+
   // HMR for renderer base on electron-vite cli.
   // Load the remote URL for development or the local html file for production.
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
@@ -113,10 +132,12 @@ app.whenReady().then(() => {
   // and ignore CommandOrControl + R in production.
   // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
   app.on('browser-window-created', (_, window) => {
-    optimizer.watchWindowShortcuts(window)
+    optimizer.watchWindowShortcuts(window, { zoom: true })
   })
 
   startBackend().catch((e) => console.error('[backend] failed to start', e))
+  // Electron's own menu is hidden, but its Ctrl+W would close Kitchen and stop its agents
+  if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
   createWindow()
 
 })
