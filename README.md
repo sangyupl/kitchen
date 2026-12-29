@@ -44,6 +44,76 @@ If something does not work:
 - **An open session does not appear:** send it a message. At its start Kitchen looks only at sessions active in the last 10 minutes.
 - **A second start opens no window:** Kitchen is already running, and its window comes to the front.
 
+## Who is who in the kitchen
+
+Each session is a chef with its own cooks. Kitchen does not hand out these roles or choose models: it reads which agent started which, and which model each one runs, and dresses them to match.
+
+| Role | Who it is | What it does | Hat |
+|---|---|---|---|
+| **Head chef** | A Claude Code session, on any model | Talks to you, plans the work, gives tasks to the cooks, reviews and fixes what comes back, and has the final say on the result | Chef's hat |
+| **Council advisor** | A subagent on Opus | Reads a plan or finished work with fresh eyes and says what is wrong or missing | Beret |
+| **Line cook** | A subagent on Sonnet | Writes most of the code, and looks up facts | Cap |
+| **Prep cook** | A subagent on Haiku | Simple code, setup, running tests, skimming logs | Scarf |
+| **Free cook** | A session that a chef starts with another Claude config folder, which you add in the settings | Repetitive work that the chef checks afterwards | None |
+| **Helper** | A subagent on any other model, or whose model is not known yet | Whatever its chef asked for | None |
+
+"What it does" is the way of working the names come from, not a rule in the app. Kitchen enforces none of it: a subagent does what its chef asked, whatever its hat. To work this way, tell your head chef which model to use for which job.
+
+Two more work for the Bulletin, not for a chef:
+
+- **Bulletin cook** (Opus): reads what a chef did and says which of your requests are finished. It closes those notes and says what is missing in the others. It has no tools.
+- **Bulletin helper** (Sonnet): looks for the cause of a problem and suggests a fix to the head chef. It can read files, but not change them or run commands.
+
+## Architecture
+
+Kitchen is an Electron app in TypeScript. It has no online service of its own and does not call the Claude API itself: all agents and extras run through the Claude Code on your computer.
+
+```mermaid
+flowchart LR
+  subgraph CC["Claude Code"]
+    own["Sessions started in Kitchen"]
+    other["Sessions in other terminals"]
+    files[("Session files in .claude/projects")]
+  end
+  subgraph MAIN["Kitchen: main process"]
+    launcher["Launcher"]
+    watcher["Watcher and parser"]
+    local["Local server, 127.0.0.1"]
+    registry["Agent registry"]
+    features["Bulletin, chat, tasks, to-dos"]
+    data[("Data in APPDATA/Kitchen")]
+  end
+  ui["Kitchen: window"]
+  own --> files
+  other --> files
+  files --> watcher
+  watcher --> registry
+  launcher <-->|"terminal"| own
+  own -->|"hooks and tools"| local
+  local --> registry
+  local --> features
+  registry --> features
+  features <--> data
+  features -->|"typed text"| launcher
+  registry --> ui
+  features <--> ui
+  ui <-->|"keys and output"| launcher
+```
+
+1. **Watch.** Claude Code writes every session to a file. Kitchen follows these files, and builds from them the list of agents, who started whom, and what each one is doing.
+2. **Start and type.** An agent you start in Kitchen is a real `claude.exe` in a terminal inside the app. What you or Kitchen send to it is typed into that terminal.
+3. **Report.** Those agents also carry four hooks that tell Kitchen at once when they start, stop, get a request or need you. The hooks and the task tools reach Kitchen on `127.0.0.1` only, with a new random token at each start.
+4. **Show.** The window has no direct access to files or programs. It gets updates from the main process and sends back what you do.
+
+| Folder | What is in it |
+|---|---|
+| `src/main` | The main process: `watch` and `transcript` read session files, `agents` keeps the registry, `pty` runs the terminals, `hooks` is the local server, `bulletin`, `todos` and `memory` hold those features |
+| `src/preload` | The bridge between the main process and the window |
+| `src/renderer` | The window: kitchen, panels, Bulletin, Chat, Board, Settings |
+| `src/shared` | Types and rules both sides use. The roles are in `kitchen.ts` |
+| `resources` | The hook script, and the tool server for shared tasks and the Everyone room |
+| `bin` | The to-do command, the shared-memory server and a start script |
+
 ## What uses your Claude plan
 
 The agents are normal Claude Code sessions and use your plan as they would in a terminal. Each text Kitchen types to an agent for you (a request, a chat message, an approval, a finished to-do) is a turn of that agent. The extras below use your plan too, or an API key if one is set.
