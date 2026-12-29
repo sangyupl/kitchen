@@ -1,14 +1,27 @@
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { dataDir } from '../../shared/data-dir.mjs'
 import type { Todo } from '../../shared/types'
 
 export const TODO_FILE =
-  process.env.FISHBOWL_TODO_FILE || join(process.env.APPDATA ?? '', 'Fishbowl', 'owner-todos.jsonl')
+  process.env.KITCHEN_TODO_FILE || join(dataDir(process.env.APPDATA ?? ''), 'owner-todos.jsonl')
 
 export type TodoRecord =
-  | { op: 'add'; id: string; text: string; sessionId?: string; created: number }
+  | { op: 'add'; id: string; text: string; sessionId?: string; created: number; approval?: true; conversation?: string }
   | { op: 'tick'; id: string; note?: string; ts: number }
   | { op: 'delivery'; id: string; result: 'delivered' | 'not-delivered'; ts: number }
+
+// One tick types a to-do into a chef's terminal as the owner's word. Same rule as bin/todo.mjs, which the file can be written without.
+const HIDDEN = /[^\P{Cc}\t\n\r]|(?<!\p{Extended_Pictographic})\uFE0F|(?!\uFE0F)[\p{Cf}\p{Co}\p{Cs}\p{Default_Ignorable_Code_Point}]/gu
+const CUT = '[Cut: too long or hidden characters] '
+
+/** A bad one stays listed, as only what can be seen of it. An approval's card shows its whole step, and the step must still match. */
+function seeable(text: string, approval: boolean): string {
+  const max = approval ? Infinity : 300
+  const shown = text.replace(HIDDEN, '')
+  if (shown === text && text.length <= max) return text
+  return CUT + shown.slice(0, max - CUT.length).replace(HIDDEN, '') // the cut can leave half a character
+}
 
 /** Append-only so several writers (Claude sessions, the app) never clobber each other. */
 export function appendRecord(record: TodoRecord, file: string = TODO_FILE): void {
@@ -30,8 +43,9 @@ export function loadTodos(lines: string[]): Todo[] {
     if (r.op === 'add') {
       if (typeof r.text !== 'string' || typeof r.created !== 'number' || byId.has(r.id)) continue
       if (r.sessionId !== undefined && typeof r.sessionId !== 'string') continue
-      const t: Todo = { id: r.id, text: r.text, created: r.created, source: 'claude' }
+      const t: Todo = { id: r.id, text: seeable(r.text, r.approval === true), created: r.created, source: r.approval === true ? 'approval' : 'claude' }
       if (r.sessionId) t.sessionId = r.sessionId
+      if (typeof r.conversation === 'string') t.conversation = r.conversation
       byId.set(r.id, t)
     } else if (r.op === 'tick') {
       const t = byId.get(r.id)

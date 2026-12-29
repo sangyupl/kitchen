@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { splitCode, clipResult, classifyUser, mdLite, cut, todoItems } from '../../src/renderer/log-model'
+import { splitCode, clipResult, mdLite, cut, todoItems } from '../../src/renderer/log-model'
+import { classifyUser } from '../../src/shared/user-text'
 
 describe('log-model', () => {
   it('splits inline code', () => {
@@ -20,6 +21,19 @@ describe('log-model', () => {
   it('hides system-injected turns', () => {
     for (const t of ['<system-reminder>x', '  <task-notification>y', '<local-command-stdout>z', '<command-name>/x', 'Caveat: the messages'])
       expect(classifyUser(t)).toBe('hide')
+  })
+  it("hides Claude Code's own notices", () => {
+    for (const t of [
+      '[Image: original 2000x1000, displayed at 1000x500. Multiply coordinates by 2.00 to map to original image.]',
+      '[Usage limit reached; a short grace allowance applies]',
+      '[Request interrupted by user]',
+      '[Request interrupted by user for tool use]',
+      'This session is being continued from a previous conversation that ran out of context.',
+      '[SYSTEM NOTIFICATION - NOT USER INPUT] a note',
+      'Base directory for this skill: X'
+    ])
+      expect(classifyUser(t)).toBe('hide')
+    expect(classifyUser('[see the notes] please')).toBe('user')
   })
   it('flags helper-agent messages', () => {
     expect(classifyUser('Another Claude session sent a message:\n<agent-message from="a">')).toBe('helper')

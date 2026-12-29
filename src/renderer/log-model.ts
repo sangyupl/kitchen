@@ -55,14 +55,6 @@ export function clipResult(text: string, max = 3, chars = 300): string {
   return cut(shown, chars) + (lines.length > max ? `\n… +${lines.length - max} lines` : '')
 }
 
-/** What to do with a user turn: 'hide' system-injected ones, 'helper' for agent-to-agent messages, else 'user'. */
-export function classifyUser(text: string): 'hide' | 'helper' | 'user' {
-  const t = text.trim()
-  if (/^(<system-reminder>|<task-notification>|<local-command-|<command-|Caveat:)/.test(t)) return 'hide'
-  if (t.includes('<agent-message') || t.startsWith('Another Claude session sent a message')) return 'helper'
-  return 'user'
-}
-
 export interface TodoItem {
   text: string
   status: 'pending' | 'in_progress' | 'completed'

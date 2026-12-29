@@ -10,10 +10,10 @@ interface Term {
   cols?: number
   rows?: number
 }
-// Windows Terminal "Campbell" on the Fishbowl tokens
+// Windows Terminal "Campbell" colours; background, text and cursor are the Kitchen's Soot and Cream
 const THEME = {
-  background: '#090a0b', foreground: '#babec4', cursor: '#babec4', selectionBackground: 'rgba(255,255,255,0.18)',
-  black: '#090a0b', red: '#c50f1f', green: '#13a10e', yellow: '#c19c00', blue: '#0037da', magenta: '#881798', cyan: '#3a96dd', white: '#cccccc',
+  background: '#17110e', foreground: '#f1e7cc', cursor: '#f1e7cc', selectionBackground: 'rgba(241,231,204,0.2)',
+  black: '#17110e', red: '#c50f1f', green: '#13a10e', yellow: '#c19c00', blue: '#0037da', magenta: '#881798', cyan: '#3a96dd', white: '#cccccc',
   brightBlack: '#767676', brightRed: '#e74856', brightGreen: '#16c60c', brightYellow: '#f9f1a5', brightBlue: '#3b78ff', brightMagenta: '#b4009e', brightCyan: '#61d6d6', brightWhite: '#f2f2f2'
 }
 const terms = new Map<string, Term>()
@@ -51,20 +51,30 @@ export function holdRefit(on: boolean): void {
   if (!on) for (const t of terms.values()) t.refit?.()
 }
 
+/** Plain F6 moves the focus and never reaches Claude; every other key does. */
+export const isF6 = (e: KeyboardEvent): boolean => e.key === 'F6' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey
+
 // Created on first use so pty output that arrives before the pane exists is not lost.
 function ensure(id: string): Term {
   let t = terms.get(id)
   if (!t) {
-    const term = new Terminal({
+    const term: Terminal = new Terminal({
       fontSize,
       lineHeight: 1.15,
       fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, monospace',
       convertEol: false,
       cursorBlink: true,
+      // without xterm's own warning; the main process lets only http and https through. A link's text can lie, so its address shows on hover
+      linkHandler: {
+        activate: (_e, url) => void window.open(url),
+        hover: (_e, url) => void (term.element!.title = url),
+        leave: () => void term.element!.removeAttribute('title')
+      },
       theme: { ...THEME, background: bg, black: bg }
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
+    term.attachCustomKeyEventHandler((e) => !isF6(e)) // its key-up too
     term.onData((d) => window.wall.write(id, d))
     t = { term, fit, opened: false }
     terms.set(id, t)

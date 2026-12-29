@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { loadConfig, saveConfig, mergeConfig, globalHooksInstalled, DEFAULT_CONFIG, watchRootDirs } from '../src/main/config'
+import { loadConfig, saveConfig, mergeConfig, globalHooksInstalled, DEFAULT_CONFIG, watchRootDirs, autoMemoryDir } from '../src/main/config'
 
 let dir: string
 let file: string
@@ -88,5 +88,62 @@ describe('globalHooksInstalled', () => {
     fs.writeFileSync(file, JSON.stringify({ hooks: {} }))
     expect(globalHooksInstalled(file)).toBe(false)
     expect(globalHooksInstalled(path.join(dir, 'nope.json'))).toBe(false)
+  })
+})
+
+describe('summaries', () => {
+  it('defaults to false, keeps a saved choice, rejects a non-boolean', () => {
+    expect(DEFAULT_CONFIG.summaries).toBe(false)
+    expect(mergeConfig(DEFAULT_CONFIG, { summaries: true }).summaries).toBe(true)
+    expect(mergeConfig(DEFAULT_CONFIG, { summaries: false }).summaries).toBe(false)
+    expect(mergeConfig({ ...DEFAULT_CONFIG, summaries: false }, { summaries: 'no' }).summaries).toBe(false)
+    expect(mergeConfig(DEFAULT_CONFIG, { summaries: 'no' }).summaries).toBe(false)
+  })
+})
+
+describe('the Everyone room', () => {
+  it('is off by default and only a boolean turns it on', () => {
+    expect(DEFAULT_CONFIG.everyoneRoom).toBe(false)
+    expect(mergeConfig(DEFAULT_CONFIG, { everyoneRoom: 'yes' }).everyoneRoom).toBe(false)
+    expect(mergeConfig(DEFAULT_CONFIG, { everyoneRoom: true }).everyoneRoom).toBe(true)
+  })
+})
+
+describe('free cook folders', () => {
+  it('refuses a network share with either slash', () =>
+    expect(mergeConfig(DEFAULT_CONFIG, { freeCookProfiles: ['\\\\server\\share', '//server/share', 'C:\\ok'] }).freeCookProfiles).toEqual(['C:\\ok']))
+})
+
+describe('auto-memory', () => {
+  it('is off by default and only a boolean turns it on', () => {
+    expect(DEFAULT_CONFIG.showAutoMemory).toBe(false)
+    expect(mergeConfig(DEFAULT_CONFIG, { showAutoMemory: 'yes' }).showAutoMemory).toBe(false)
+  })
+  it('dir follows Claude Code folder naming', () =>
+    expect(autoMemoryDir('C:\\Users\\you')).toBe('C:\\Users\\you\\.claude\\projects\\C--Users-you\\memory'))
+})
+
+describe('the new looks', () => {
+  const write = (o: object): void => fs.writeFileSync(file, JSON.stringify(o))
+  const old = { accent: '#d97757', uiFont: 'Segoe UI', uiFontSize: 13 }
+  const fresh = { accent: '#e9a820', uiFont: 'Chakra Petch', uiFontSize: 14 }
+
+  it('treats the old defaults in a saved file as not chosen, and keeps everything else', () => {
+    write({ ...old, theme: 'grey', paneFontSize: 13, futureThing: 1 })
+    expect(loadConfig(file)).toEqual({ ...DEFAULT_CONFIG, ...fresh, theme: 'grey' })
+    saveConfig({ density: 'compact' }, file)
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject({ ...fresh, theme: 'grey', density: 'compact', futureThing: 1 })
+  })
+  it('keeps values the user had changed from the old defaults', () => {
+    const mine = { accent: '#112233', uiFont: 'Cascadia Mono', uiFontSize: 15 }
+    write(mine)
+    expect(loadConfig(file)).toMatchObject(mine)
+  })
+  it('a choice made after the update sticks, even an old default', () => {
+    write(old)
+    expect(saveConfig(old, file)).toMatchObject(old)
+    expect(loadConfig(file)).toMatchObject(old)
+    saveConfig({ maxPanes: 6 }, file)
+    expect(loadConfig(file)).toMatchObject(old)
   })
 })

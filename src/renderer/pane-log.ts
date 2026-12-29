@@ -1,5 +1,6 @@
 import type { AgentEvent } from '../shared/types'
-import { classifyUser, clipResult, cut, mdLite, todoItems } from './log-model'
+import { clipResult, cut, mdLite, todoItems } from './log-model'
+import { classifyUser } from '../shared/user-text'
 
 const MAX_LINES = 300
 
@@ -8,13 +9,6 @@ function shortInput(input: unknown): string {
   for (const k of ['command', 'file_path', 'path', 'pattern', 'description', 'prompt', 'url'])
     if (typeof o[k] === 'string') return (o[k] as string).replace(/\s+/g, ' ').slice(0, 100)
   return JSON.stringify(input ?? '').slice(0, 100)
-}
-
-export function formatEvent(e: AgentEvent): string | undefined {
-  if (e.kind === 'text') return `${e.role === 'assistant' ? 'say' : 'you'}: ${e.text.slice(0, 600)}`
-  if (e.kind === 'tool_use') return `tool: ${e.name} ${shortInput(e.input)}`
-  if (e.kind === 'tool_result') return `result: ${e.text.split('\n').slice(0, 2).join('\n').slice(0, 300)}`
-  return undefined
 }
 
 const toolLines = new WeakMap<HTMLElement, Map<string, HTMLElement>>() // tool_use id -> its line, to colour errors
@@ -71,12 +65,32 @@ function line(host: HTMLElement, e: AgentEvent): HTMLElement | undefined {
   return undefined
 }
 
+export const atBottom = (top: number, client: number, full: number): boolean => top + client >= full - 20
+
+const follows = new WeakMap<HTMLElement, { follow: boolean; ro: ResizeObserver }>()
+
+// Keeps a log at its newest line until the reader scrolls up. The observer also covers the first time the pane is on screen.
+export function followLog(host: HTMLElement): void {
+  const s = { follow: true, ro: new ResizeObserver(() => s.follow && (host.scrollTop = host.scrollHeight)) }
+  follows.set(host, s)
+  // a hidden log (no height) reports a bogus scroll position, so it must not change the flag
+  host.addEventListener('scroll', () => {
+    if (host.clientHeight) s.follow = atBottom(host.scrollTop, host.clientHeight, host.scrollHeight)
+  })
+  s.ro.observe(host)
+}
+
+// An observer with a target stays alive on its own, so a removed pane must let go of it.
+export function unfollowLog(host: HTMLElement): void {
+  follows.get(host)?.ro.disconnect()
+  follows.delete(host)
+}
+
 export function appendLog(host: HTMLElement, events: AgentEvent[]): void {
-  const stick = host.scrollTop + host.clientHeight >= host.scrollHeight - 20
   for (const e of events.slice(-MAX_LINES)) {
     const d = line(host, e)
     if (d) host.appendChild(d)
   }
   while (host.childElementCount > MAX_LINES) host.firstElementChild?.remove()
-  if (stick) host.scrollTop = host.scrollHeight
+  if (follows.get(host)?.follow) host.scrollTop = host.scrollHeight
 }

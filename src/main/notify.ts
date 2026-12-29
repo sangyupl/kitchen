@@ -1,7 +1,7 @@
 import { Notification, type BrowserWindow } from 'electron'
-import { Channels, type Agent, type AgentStatus, type FishbowlConfig } from '../shared/types'
+import { Channels, type Agent, type AgentStatus, type KitchenConfig } from '../shared/types'
 
-type NotifyCfg = Pick<FishbowlConfig, 'notifyNeedsYou' | 'notifyBackgroundFail'>
+type NotifyCfg = Pick<KitchenConfig, 'notifyNeedsYou' | 'notifyBackgroundFail'>
 
 // Pure decision half of needs-you notifications (no Electron here).
 export function shouldNotify(
@@ -19,7 +19,7 @@ export function shouldNotify(
 }
 
 // quiet hours may wrap midnight (22:00 -> 07:00)
-export function inQuietHours(cfg: Pick<FishbowlConfig, 'quietHours' | 'quietFrom' | 'quietTo'>, now: Date): boolean {
+export function inQuietHours(cfg: Pick<KitchenConfig, 'quietHours' | 'quietFrom' | 'quietTo'>, now: Date): boolean {
   if (!cfg.quietHours) return false
   const m = (t: string): number => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
   const cur = now.getHours() * 60 + now.getMinutes()

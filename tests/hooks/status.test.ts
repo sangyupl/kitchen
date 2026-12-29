@@ -23,4 +23,10 @@ describe('EarlyStatus', () => {
     expect(e.take('s')).toBe('needs-you')
     expect(e.take('s')).toBeUndefined()
   })
+  it('keeps at most 200 ids', () => {
+    const e = new EarlyStatus()
+    for (let i = 0; i < 250; i++) e.record('id' + i, 'running')
+    expect(e.take('id0')).toBeUndefined()
+    expect(e.take('id249')).toBe('running')
+  })
 })

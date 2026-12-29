@@ -2,7 +2,7 @@
 <html>
   <head>
     <meta charset="UTF-8" />
-    <title>Fishbowl</title>
+    <title>Kitchen</title>
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
@@ -10,27 +10,49 @@
   </head>
   <body>
     <div id="app">
-      <aside id="left">
-        <section id="left-plan" class="sec" hidden></section>
-        <div id="split-plan" class="split h sb"></div>
-        <section id="left-todos" class="sec" hidden></section>
+      <aside id="left" aria-label="Agents and to-dos">
+        <section id="left-needs" class="sec" aria-labelledby="needs-h" hidden>
+          <h2 id="needs-h" class="sec-h">Needs you<span id="needs-count" class="n"></span></h2>
+          <ul id="needs-list" class="sec-b"></ul>
+        </section>
+        <section id="left-agents" class="sec" aria-labelledby="agents-h">
+          <h2 id="agents-h" class="sec-h">Agents<span id="tree-count" class="n"></span></h2>
+          <div id="groups" class="sec-b"></div>
+        </section>
         <div id="split-todos" class="split h sb"></div>
-        <section id="left-agents" class="sec grow">
-          <div class="sec-h">Agents<span id="tree-count" class="n"></span></div>
-          <div id="agent-tree" class="sec-b"></div>
+        <section id="left-todos" class="sec" aria-labelledby="todos-h" hidden>
+          <h2><button id="todos-h" class="sec-h" type="button">Your to-dos<span id="todos-count" class="n"></span></button></h2>
+          <ul id="todo-list" class="sec-b"></ul>
         </section>
         <footer id="left-foot">
-          <button id="new-agent" class="ghost"></button>
+          <button id="new-agent" class="btn"></button>
           <button id="settings" class="ib" title="Settings" aria-label="Settings"></button>
         </footer>
       </aside>
       <div id="split-sb" class="split v"></div>
       <main id="wall">
-        <div id="gridwrap"><div id="grid"></div><div id="splits"></div></div>
-        <footer id="chips"></footer>
+        <div id="mapcol">
+          <div id="toolbar">
+            <nav id="tabs" aria-label="Screens">
+              <button type="button" data-view="kitchen" aria-current="page">Kitchen</button>
+              <button type="button" data-view="bulletin">Bulletin</button>
+              <button type="button" data-view="chat">Chat</button>
+              <button type="button" data-view="board">Board</button>
+              <button type="button" data-view="memory">Memory</button>
+            </nav>
+            <div id="tools"></div>
+            <div id="mode" class="seg" role="group" aria-label="Kitchen view">
+              <button type="button" data-mode="scene" aria-pressed="true">Scene</button>
+              <button type="button" data-mode="graph" aria-pressed="false">Graph</button>
+            </div>
+          </div>
+          <div id="view"></div>
+        </div>
+        <div id="split-panels" class="split v"></div>
+        <aside id="panels" aria-label="Open agents" hidden></aside>
       </main>
     </div>
-    <footer id="statusbar"><span id="status"></span><span id="error"></span></footer>
+    <footer id="statusbar"><span id="status"></span><span id="sys" hidden><span id="cpu"></span> · <span id="ram"></span></span><span id="error" role="alert"></span><span id="need-say" class="sr" role="status"></span></footer>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

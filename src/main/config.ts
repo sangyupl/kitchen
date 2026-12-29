@@ -1,28 +1,36 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import type { FishbowlConfig } from '../shared/types'
+import { dataDir } from '../shared/data-dir.mjs'
+import type { KitchenConfig } from '../shared/types'
 
-export type { FishbowlConfig }
+export type { KitchenConfig }
 
-export const DEFAULT_CONFIG: FishbowlConfig = {
+export const DEFAULT_CONFIG: KitchenConfig = {
   freeCookProfiles: [],
   theme: 'black',
-  accent: '#d97757',
-  uiFont: 'Segoe UI',
-  uiFontSize: 13,
+  accent: '#e9a820',
+  uiFont: 'Chakra Petch',
+  uiFontSize: 14,
   paneFontSize: 13,
   density: 'comfortable',
   maxPanes: 8,
   notifyNeedsYou: true,
   flashTaskbar: true,
   notifyBackgroundFail: true,
+  summaries: false,
+  everyoneRoom: false,
+  bulletinCook: false,
+  bulletinCookSince: 0,
+  helpers: false,
+  roomWakes: 10,
   quietHours: false,
   quietFrom: '22:00',
-  quietTo: '07:00'
+  quietTo: '07:00',
+  showAutoMemory: false
 }
 
 export const CONFIG_FILE =
-  process.env.FISHBOWL_CONFIG_FILE ?? path.join(process.env.APPDATA ?? '', 'Fishbowl', 'config.json')
+  process.env.KITCHEN_CONFIG_FILE ?? path.join(dataDir(process.env.APPDATA ?? ''), 'config.json')
 
 const inRange = (v: unknown, lo: number, hi: number): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi
@@ -31,14 +39,14 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 const SAFE_FONT = /^[A-Za-z0-9 ._-]{1,64}$/ // no quotes/semicolons: the name goes into a CSS font-family
 
 // Validate every field of `patch` (untrusted: disk or renderer); bad or missing fields keep `base`.
-export function mergeConfig(base: FishbowlConfig, patch: unknown): FishbowlConfig {
+export function mergeConfig(base: KitchenConfig, patch: unknown): KitchenConfig {
   const p = (typeof patch === 'object' && patch !== null ? patch : {}) as Record<string, unknown>
-  const out: FishbowlConfig = { ...base }
+  const out: KitchenConfig = { ...base }
   if (Array.isArray(p.freeCookProfiles))
     out.freeCookProfiles = [
       ...new Set(
         p.freeCookProfiles.filter(
-          (x): x is string => typeof x === 'string' && x.trim() !== '' && x.length <= 260 && path.win32.isAbsolute(x) && !x.startsWith('\\\\') && !/[\0\r\n]/.test(x)
+          (x): x is string => typeof x === 'string' && x.trim() !== '' && x.length <= 260 && path.win32.isAbsolute(x) && !/^[\\/]{2}/.test(x) && !/[\0\r\n]/.test(x)
         )
       )
     ].slice(0, 20)
@@ -49,8 +57,10 @@ export function mergeConfig(base: FishbowlConfig, patch: unknown): FishbowlConfi
   if (inRange(p.paneFontSize, 11, 18)) out.paneFontSize = p.paneFontSize
   if (p.density === 'comfortable' || p.density === 'compact') out.density = p.density
   if (inRange(p.maxPanes, 2, 16)) out.maxPanes = p.maxPanes
-  for (const k of ['notifyNeedsYou', 'flashTaskbar', 'notifyBackgroundFail', 'quietHours'] as const)
+  for (const k of ['notifyNeedsYou', 'flashTaskbar', 'notifyBackgroundFail', 'quietHours', 'summaries', 'everyoneRoom', 'showAutoMemory', 'bulletinCook', 'helpers'] as const)
     if (isBool(p[k])) out[k] = p[k]
+  if (inRange(p.roomWakes, 0, 50)) out.roomWakes = p.roomWakes
+  if (inRange(p.bulletinCookSince, 0, Number.MAX_SAFE_INTEGER)) out.bulletinCookSince = p.bulletinCookSince
   for (const k of ['quietFrom', 'quietTo'] as const) if (typeof p[k] === 'string' && TIME.test(p[k])) out[k] = p[k]
   return out
 }
@@ -64,15 +74,26 @@ export const readRaw = (file: string): Record<string, unknown> => {
   }
 }
 
-export const loadConfig = (file = CONFIG_FILE): FishbowlConfig => mergeConfig(DEFAULT_CONFIG, readRaw(file))
+// A saved file stores every value, so until it carries the `looks` marker the old defaults in it were never chosen.
+const LOOKS = 2
+const OLD_LOOKS = { accent: '#d97757', uiFont: 'Segoe UI', uiFontSize: 13 }
+
+export function loadConfig(file = CONFIG_FILE): KitchenConfig {
+  const raw = readRaw(file)
+  if (raw.looks !== LOOKS) for (const [k, v] of Object.entries(OLD_LOOKS)) if (raw[k] === v) delete raw[k]
+  return mergeConfig(DEFAULT_CONFIG, raw)
+}
 
 // Validate `patch` over the current config, keep unknown keys already in the file, write atomically.
-export function saveConfig(patch: unknown, file = CONFIG_FILE): FishbowlConfig {
-  const next = mergeConfig(loadConfig(file), patch)
+export function saveConfig(patch: unknown, file = CONFIG_FILE): KitchenConfig {
+  const before = loadConfig(file)
+  const next = mergeConfig(before, patch)
+  // never taken from the patch: only turning the cook on moves it
+  next.bulletinCookSince = next.bulletinCook && !before.bulletinCook ? Date.now() : before.bulletinCookSince
   const tmp = `${file}.${process.pid}.tmp`
   fs.mkdirSync(path.dirname(file), { recursive: true })
   try {
-    fs.writeFileSync(tmp, JSON.stringify({ ...readRaw(file), ...next }, null, 2))
+    fs.writeFileSync(tmp, JSON.stringify({ ...readRaw(file), ...next, looks: LOOKS }, null, 2))
     fs.renameSync(tmp, file)
   } catch (e) {
     fs.rmSync(tmp, { force: true })
@@ -81,12 +102,16 @@ export function saveConfig(patch: unknown, file = CONFIG_FILE): FishbowlConfig {
   return next
 }
 
-// Detect only (never installs): are Fishbowl's hooks in the user's global Claude settings?
+// Detect only (never installs): are Kitchen's hooks in the user's global Claude settings?
 export function globalHooksInstalled(settingsFile: string): boolean {
   return JSON.stringify(readRaw(settingsFile).hooks ?? {}).includes('hook-relay')
 }
 
-export const watchRootDirs = (home: string, cfg: Pick<FishbowlConfig, 'freeCookProfiles'>): string[] => [
+// Claude Code's folder for the memory of sessions started in the home folder.
+export const autoMemoryDir = (home: string): string =>
+  path.join(home, '.claude', 'projects', home.replace(/[:\\/]/g, '-'), 'memory')
+
+export const watchRootDirs = (home: string, cfg: Pick<KitchenConfig, 'freeCookProfiles'>): string[] => [
   path.join(home, '.claude', 'projects'),
   ...cfg.freeCookProfiles.map((p) => path.join(p, 'projects'))
 ]

@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { STALE_MS } from '../agents/registry'
 
 export type WatchEvent = {
   type: 'session' | 'subagent' | 'subagent-meta'
@@ -31,19 +32,87 @@ export function classify(root: string, rel: string): WatchEvent | null {
   return null
 }
 
-export function watchRoots(roots: string[], on: (e: WatchEvent) => void): () => void {
-  const watchers: fs.FSWatcher[] = []
-  for (const root of roots) {
+// Sessions before helpers: a helper takes its tab from its lead. A folder glob cannot list is skipped, not fatal.
+const PATTERNS = ['*/*.jsonl', '*/*/subagents/agent-*']
+
+// Reports every recently written file under root. A call during a scan makes it run once more.
+function scanner(root: string, on: (e: WatchEvent) => void, stopped: () => boolean): () => Promise<void> {
+  let busy = false
+  let again = false
+  return async () => {
+    again = true
+    if (busy) return
+    busy = true
+    while (again && !stopped()) {
+      again = false
+      try {
+        for (const pattern of PATTERNS) {
+          for await (const rel of fs.promises.glob(pattern, { cwd: root })) {
+            if (stopped()) return
+            const e = classify(root, rel)
+            if (!e) continue
+            try {
+              if (Date.now() - (await fs.promises.stat(e.path)).mtimeMs < STALE_MS && !stopped()) on(e)
+            } catch {
+              // vanished
+            }
+          }
+        }
+      } catch {
+        // missing root
+      }
+    }
+    busy = false
+  }
+}
+
+const RETRY_MS = 2000
+
+// A root can appear after the app starts (a new user has no .claude yet), or be deleted and made again:
+// fs.watch cannot wait for that, so look now and then. Returns the stop function.
+function watchRoot(root: string, on: (e: WatchEvent) => void): () => void {
+  let stopped = false
+  let w: fs.FSWatcher | undefined
+  let ino: bigint | undefined // of the watched folder: a remade one has another
+  const scan = scanner(root, on, () => stopped)
+  const drop = (): void => {
+    w?.close()
+    w = undefined
+  }
+  const attach = (): void => {
+    let now: bigint | undefined
     try {
-      const w = fs.watch(root, { recursive: true }, (_ev, name) => {
-        const e = name ? classify(root, name.toString()) : null
+      now = fs.statSync(root, { bigint: true }).ino
+    } catch {
+      // not there (yet, or any more)
+    }
+    if (w && now === ino) return
+    drop()
+    if (now === undefined) return
+    try {
+      w = fs.watch(root, { recursive: true }, (_ev, name) => {
+        if (!name) return void scan() // Windows dropped a full buffer of changes: look for ourselves
+        const e = classify(root, name.toString())
         if (e) on(e)
       })
-      w.on('error', () => {})
-      watchers.push(w)
     } catch {
-      // missing or unreadable root: skip
+      return // unreadable: try again later
     }
+    w.on('error', drop)
+    ino = now
+    void scan() // pick up sessions already running before the watcher was on
   }
-  return () => watchers.forEach((w) => w.close())
+  attach()
+  if (!w) void scan() // a folder that cannot be watched is still read once
+  const timer = setInterval(attach, RETRY_MS)
+  return () => {
+    stopped = true
+    clearInterval(timer)
+    drop()
+  }
+}
+
+export function watchRoots(roots: string[], on: (e: WatchEvent) => void): () => void {
+  const stops = roots.map((root) => watchRoot(root, on))
+  return () => stops.forEach((stop) => stop())
 }

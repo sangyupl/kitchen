@@ -13,9 +13,9 @@ describe('pty smoke', () => {
         buf += d
         if (buf.includes('hi')) resolve(buf)
       })
-      setTimeout(() => resolve(buf), 4500)
+      setTimeout(() => resolve(buf), 25_000) // PowerShell's first start on a busy computer is slow
     })
     p.kill()
     expect(out).toContain('hi')
-  }, 5000)
+  }, 30_000)
 })

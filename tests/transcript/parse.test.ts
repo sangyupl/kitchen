@@ -7,6 +7,10 @@ const rec = (type: string, message: unknown, extra: object = {}): string =>
 const TS = Date.parse('2026-12-10T17:00:00.000Z')
 
 describe('parseLine', () => {
+  it('drops the compaction summary Claude Code writes as a user turn', () => {
+    const line = rec('user', { content: 'This session is being continued from a previous conversation.' }, { isCompactSummary: true })
+    expect(parseLine(line)).toEqual([])
+  })
   it('assistant_text_and_usage', () => {
     const line = rec('assistant', {
       model: 'm1',
@@ -77,5 +81,35 @@ describe('parseLine', () => {
       'meta', 'tool_result',
       'meta', 'text', 'usage'
     ])
+  })
+})
+
+describe('parseLine: who wrote it', () => {
+  const queued = (prompt: unknown, extra: object = {}): string =>
+    JSON.stringify({ type: 'attachment', timestamp: '2026-12-10T17:00:00.000Z', attachment: { type: 'queued_command', commandMode: 'prompt', origin: { kind: 'human' }, prompt, ...extra } })
+
+  it('reads a message typed while the agent was busy, as text or as blocks', () => {
+    const busy = { kind: 'text', role: 'user', ts: TS, origin: 'human', queued: true }
+    expect(parseLine(queued('also dark mode'))).toEqual([{ ...busy, text: 'also dark mode' }])
+    expect(parseLine(queued([{ type: 'text', text: 'a' }, { type: 'image' }, { type: 'text', text: 'b' }]))).toEqual([{ ...busy, text: 'a\nb' }])
+    expect(parseLine(queued('x', { commandMode: 'task-notification' }))).toEqual([])
+    expect(parseLine(queued('x', { origin: { kind: 'peer' } }))).toEqual([])
+    expect(parseLine('{"type":"attachment","attachment":{"type":"file"}}')).toEqual([])
+  })
+
+  it('makes one message of a record, keeps system blocks apart, and keeps origin and isMeta', () => {
+    const content = [{ type: 'text', text: '<system-reminder>x</system-reminder>' }, { type: 'text', text: 'one' }, { type: 'text', text: 'two' }]
+    expect(parseLine(rec('user', { content }, { origin: { kind: 'human' }, isMeta: true }))).toEqual([
+      { kind: 'text', role: 'user', text: '<system-reminder>x</system-reminder>', ts: TS, origin: 'human', meta: true },
+      { kind: 'text', role: 'user', text: 'one\ntwo', ts: TS, origin: 'human', meta: true }
+    ])
+  })
+})
+
+describe('parseLine: the end of a turn', () => {
+  it('reads turn_duration and no other system line', () => {
+    const line = (subtype: string): string => JSON.stringify({ type: 'system', subtype, timestamp: '2026-12-10T17:00:00.000Z', sessionId: 's', cwd: 'C:\\x' })
+    expect(parseLine(line('turn_duration'))).toEqual([{ kind: 'turn_end', ts: TS }])
+    expect(parseLine(line('compact_boundary'))).toEqual([])
   })
 })

@@ -1,0 +1,12 @@
+{
+  "name": "kitchen",
+  "owner": {
+    "name": "Kitchen"
+  },
+  "plugins": [
+    {
+      "name": "kitchen-room",
+      "source": "./kitchen-room"
+    }
+  ]
+}
