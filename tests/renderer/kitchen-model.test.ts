@@ -248,14 +248,20 @@ it('zoom is whole and never under two steps at normal scaling', () => {
   expect([1, 1.25, 1.5, 2].map((d) => zoomSteps(d).fit)).toEqual([3, 4, 5, 6])
 })
 
-it('the owner zooms from a quarter pixel to 16, whole steps from 1 up, skipping some when high', () => {
+it('the owner zooms from a quarter pixel to 16 in small steps, stopping at every whole size', () => {
   const run = (from: number, by: 1 | -1): number[] => {
     const out = [from]
     while (zoomBy(out.at(-1)!, by) !== out.at(-1)) out.push(zoomBy(out.at(-1)!, by))
     return out
   }
-  expect(run(0.25, 1)).toEqual([0.25, 0.5, 1, 2, 3, 4, 5, 6, 8, 10, 13, 16])
-  expect(run(16, -1)).toEqual([16, 13, 10, 8, 6, 5, 4, 3, 2, 1, 0.5, 0.25])
+  for (const steps of [run(0.25, 1), run(16, -1).reverse()]) {
+    expect([steps[0], steps.at(-1)]).toEqual([0.25, 16])
+    expect(steps.filter(Number.isInteger)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1))
+    for (const [i, z] of steps.slice(1).entries()) {
+      expect(z / steps[i]).toBeGreaterThan(1.03)
+      expect(z / steps[i]).toBeLessThan(1.16)
+    }
+  }
 })
 
 it('name tags hide once they no longer fit, but a waiting cook keeps its tag', () => {

@@ -117,7 +117,9 @@ registerView('kitchen', (host) => {
   const root = make('div', 'k-scene')
   const canvas = make('canvas', '')
   canvas.setAttribute('aria-hidden', 'true')
-  const ctx = canvas.getContext('2d', { alpha: false })!
+  const screen = canvas.getContext('2d', { alpha: false })!
+  const large = document.createElement('canvas').getContext('2d', { alpha: false })! // the picture before it is shrunk to a size between two whole ones
+  let ctx = screen
   const layer = make('div', 'k-cooks')
   const signLayer = make('div', 'k-signs') // under the cooks, who win where the two meet
   signLayer.setAttribute('aria-hidden', 'true') // the keyboard renames with the pencil in the panel
@@ -438,7 +440,7 @@ registerView('kitchen', (host) => {
   }
 
   /** The size of an "!" moved in from an edge: as at Fit, or it would hide the face. */
-  const callScale = (): number => Math.min(Math.max(z, zoomSteps(dpr).min), zoomSteps(dpr).fit)
+  const callScale = (): number => Math.min(Math.max(Math.round(z), zoomSteps(dpr).min), zoomSteps(dpr).fit)
 
   const cardLines = ({ s, agent }: Cook): string[] => {
     const { doing, now } = summaryOf(agent)
@@ -723,7 +725,7 @@ registerView('kitchen', (host) => {
       y = row.y + deep.sign.at[1]
     put('deep/sign', x, y)
     const { w, h } = SPRITES['deep/sign']
-    ctx.drawImage(signFor(getAgents().get(row.sessionId)?.title ?? '', Math.max(1, z)), x, y, w, h)
+    ctx.drawImage(signFor(getAgents().get(row.sessionId)?.title ?? '', Math.max(1, Math.ceil(z))), x, y, w, h)
   }
   /** The near side, seen from behind, in front of the table. */
   const drawNear = (cooks: Cook[], f: number): void => {
@@ -753,7 +755,7 @@ registerView('kitchen', (host) => {
         y = c.s.y + (c.s.near ? 0 : drop),
         mid = ox + (c.s.x - b.ox + b.w / 2) * z,
         foot = oy + (y - b.oy + b.h) * z
-      let size = Math.max(z, zoomSteps(dpr).min),
+      let size = Math.max(Math.round(z), zoomSteps(dpr).min),
         left = mid - (b.w * size) / 2,
         top = foot - b.h * size
       const floor = (tagTop ?? 0) * dpr
@@ -768,7 +770,17 @@ registerView('kitchen', (host) => {
 
   const paint = (now: number): void => {
     const f = reduced.matches ? 0 : Math.floor(now / FRAME_MS) % 8
-    ctx.setTransform(z, 0, 0, z, ox, oy)
+    // between whole sizes: drawn at the next whole one, then shrunk, or pixels come out uneven and gaps show between the pieces
+    const size = z > 1 ? Math.ceil(z) : z,
+      k = size / z
+    if (k > 1) {
+      ctx = large
+      const w = Math.ceil(W * k),
+        h = Math.ceil(H * k)
+      if (large.canvas.width !== w) large.canvas.width = w
+      if (large.canvas.height !== h) large.canvas.height = h
+    }
+    ctx.setTransform(size, 0, 0, size, ox * k, oy * k)
     ctx.imageSmoothingEnabled = z < 1 // below 1 pixels are dropped unless smoothed
     if (roomW() * z < W || roomH() * z < H) {
       ctx.fillStyle = getComputedStyle(root).getPropertyValue('--soot') // the theme's darkest
@@ -812,6 +824,12 @@ registerView('kitchen', (host) => {
     for (const [, draw] of things.sort((a, b) => a[0] - b[0])) draw()
     put('crate', 26, roomH() - 15)
     put('plant', roomW() - 26, roomH() - 8)
+    if (k > 1) {
+      ctx = screen
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.imageSmoothingEnabled = true
+      ctx.drawImage(large.canvas, 0, 0, W * k, H * k, 0, 0, W, H)
+    }
     drawCalls(f)
   }
 

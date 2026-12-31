@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
-import { dirname, join } from 'node:path'
+import os from 'node:os'
+import { dirname, join, relative } from 'node:path'
 import * as pty from '@lydell/node-pty'
 import { classify } from '../agents/classify'
 import type { Registry } from '../agents/registry'
@@ -35,6 +36,7 @@ export interface LauncherOptions {
   command?: string // tests inject a harmless program; never real claude
   baseArgs?: string[]
   room?(): boolean // the Everyone room is on: its two tools need no question
+  homeFolder?(): string // agents of the home folder work here instead: Claude never remembers trust for the home folder itself
 }
 
 export class Launcher extends EventEmitter {
@@ -71,6 +73,8 @@ export class Launcher extends EventEmitter {
   }
 
   private spawn(sessionId: string, cwd: string, args: string[]): void {
+    const instead = this.o.homeFolder?.()
+    if (instead && !relative(os.homedir(), cwd) && fs.statSync(instead, { throwIfNoEntry: false })?.isDirectory()) cwd = instead
     const p = pty.spawn(this.o.command ?? 'claude.exe', [...(this.o.baseArgs ?? []), ...args], {
       name: 'xterm-256color',
       cols: 120,

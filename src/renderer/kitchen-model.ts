@@ -246,11 +246,13 @@ export const zoomSteps = (dpr: number): { min: number; fit: number } => ({
 
 /** How far the owner may zoom: the whole kitchen as a small picture, up to one cook filling the window. */
 export const ZOOM = { min: 0.25, max: 16 }
-/** The owner's next step: halves below 1, whole steps from 1 up, a quarter further each time once that is more than one. */
+/** The owner's next step: about a tenth, but every whole size is a stop, since pixel art is sharpest there. */
 export function zoomBy(z: number, by: 1 | -1): number {
-  if (by > 0)
-    return z < 1 ? z * 2 : Math.min(ZOOM.max, Math.max(z + 1, Math.round(z * 1.25)))
-  return z <= 1 ? Math.max(ZOOM.min, z / 2) : Math.max(1, Math.min(z - 1, Math.round(z / 1.25)))
+  const next = by > 0 ? z * 1.1 : z / 1.1
+  const whole = by > 0 ? Math.floor(z) + 1 : Math.ceil(z) - 1
+  // one that would land just short of a whole size goes all the way, or the step after it would hardly show
+  const stop = by > 0 ? next * 1.05 >= whole : next / 1.05 <= whole
+  return Math.min(ZOOM.max, Math.max(ZOOM.min, stop ? whole : next))
 }
 
 const TAG_MIN = 96 // CSS pixels: a narrower tag holds no readable name

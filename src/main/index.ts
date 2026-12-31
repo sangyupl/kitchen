@@ -164,7 +164,7 @@ async function startBackend(): Promise<void> {
   // dev-only seam for smoke tests: launch a harmless program instead of claude
   const devProg = process.env.KITCHEN_DEV === '1' ? process.env.KITCHEN_DEV_COMMAND : undefined
   const launcher = new Launcher({
-    registry, port: hooks.port, token, relayPath, room: () => config.everyoneRoom,
+    registry, port: hooks.port, token, relayPath, room: () => config.everyoneRoom, homeFolder: () => config.homeFolder,
     ...(devProg ? { command: devProg, baseArgs: JSON.parse(process.env.KITCHEN_DEV_ARGS ?? '[]') as string[] } : {})
   })
 

@@ -198,6 +198,9 @@ function agents(): HTMLElement[] {
     },
     () => {} // the count is only extra
   )
+  const homeIn = h('input', 'field', '', { type: 'text', placeholder: 'C:\\path\\to\\folder', spellcheck: 'false' })
+  homeIn.value = cfg!.homeFolder
+  homeIn.onchange = () => void save({ homeFolder: homeIn.value.trim() }).then(() => (homeIn.value = cfg!.homeFolder))
   const wakes = row('Wake-ups in the Everyone room', 'How often agents may wake each other there in one day, 0 to 50. Each one uses a turn. Yours do not count.', num(cfg!.roomWakes, 0, 50, (v) => void save({ roomWakes: v })))
   void window.wall.roomView(0).then(
     (r) => r.error || wakes.querySelector('.st-desc')!.append(` ${usedToday({ ...r, limit: cfg!.roomWakes })}`),
@@ -207,6 +210,7 @@ function agents(): HTMLElement[] {
     group(
       'Agents',
       wrap,
+      row('Folder for home agents', 'Claude asks to trust your home folder every time. Agents you start or continue there work in this folder instead, where one yes is remembered. Empty means the home folder.', homeIn),
       row('Plain-English summaries', "Claude Haiku reads each visible agent's recent log, at most once a minute. It uses your Claude plan, or an API key if one is set.", toggle('summaries')),
       cook,
       help,

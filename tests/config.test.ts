@@ -101,6 +101,16 @@ describe('summaries', () => {
   })
 })
 
+describe('the folder for home agents', () => {
+  it('is empty by default, takes a full local path and can be emptied again', () => {
+    expect(DEFAULT_CONFIG.homeFolder).toBe('')
+    const set = mergeConfig(DEFAULT_CONFIG, { homeFolder: 'C:\\work' })
+    expect(set.homeFolder).toBe('C:\\work')
+    for (const bad of ['work', '\\\\server\\share', 5]) expect(mergeConfig(set, { homeFolder: bad }).homeFolder).toBe('C:\\work')
+    expect(mergeConfig(set, { homeFolder: '' }).homeFolder).toBe('')
+  })
+})
+
 describe('the Everyone room', () => {
   it('is off by default and only a boolean turns it on', () => {
     expect(DEFAULT_CONFIG.everyoneRoom).toBe(false)

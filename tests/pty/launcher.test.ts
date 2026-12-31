@@ -52,6 +52,24 @@ describe('Launcher', () => {
     expect([l.running, l.started]).toEqual([0, true])
   }, 15000)
 
+  it('agents of the home folder work in the folder set for them, all others stay where they are', async () => {
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'other-'))
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'work-'))
+    const cwdOf = async (cwd: string, homeFolder: string): Promise<string> => {
+      const l = new Launcher({ registry: new Registry(), port: 1, token: 't', relayPath: 'r', command: process.execPath, baseArgs: ['-e', 'console.log("<"+require("path").basename(process.cwd())+">")', '--'], homeFolder: () => homeFolder })
+      let buf = ''
+      l.on('data', (_id, c) => (buf += c))
+      const ended = new Promise((r) => l.on('exit', r))
+      l.launch({ cwd, tab: 't' })
+      await ended
+      return /<([^<>]+)>/.exec(buf)?.[1] ?? buf
+    }
+    const home = os.homedir()
+    const got = await Promise.all([cwdOf(home, work), cwdOf(home.toUpperCase() + '\\', work), cwdOf(other, work), cwdOf(home, ''), cwdOf(home, path.join(work, 'gone'))])
+    expect(got.map((g) => g.toLowerCase())).toEqual([work, work, other, home, home].map((d) => path.basename(d).toLowerCase()))
+    for (const d of [other, work]) fs.rmSync(d, { recursive: true, force: true })
+  }, 15000)
+
   it('computes tab with classify when omitted', () => {
     const { l, reg } = make()
     const tabs: string[] = []

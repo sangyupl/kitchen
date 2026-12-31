@@ -22,6 +22,7 @@ export const DEFAULT_CONFIG: KitchenConfig = {
   bulletinCook: false,
   bulletinCookSince: 0,
   helpers: false,
+  homeFolder: '',
   roomWakes: 10,
   quietHours: false,
   quietFrom: '22:00',
@@ -35,6 +36,8 @@ export const CONFIG_FILE =
 const inRange = (v: unknown, lo: number, hi: number): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean'
+const isFolder = (x: unknown): x is string =>
+  typeof x === 'string' && x.trim() !== '' && x.length <= 260 && path.win32.isAbsolute(x) && !/^[\\/]{2}/.test(x) && !/[\0\r\n]/.test(x)
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 const SAFE_FONT = /^[A-Za-z0-9 ._-]{1,64}$/ // no quotes/semicolons: the name goes into a CSS font-family
 
@@ -45,9 +48,7 @@ export function mergeConfig(base: KitchenConfig, patch: unknown): KitchenConfig 
   if (Array.isArray(p.freeCookProfiles))
     out.freeCookProfiles = [
       ...new Set(
-        p.freeCookProfiles.filter(
-          (x): x is string => typeof x === 'string' && x.trim() !== '' && x.length <= 260 && path.win32.isAbsolute(x) && !/^[\\/]{2}/.test(x) && !/[\0\r\n]/.test(x)
-        )
+        p.freeCookProfiles.filter(isFolder)
       )
     ].slice(0, 20)
   if (p.theme === 'black' || p.theme === 'grey') out.theme = p.theme
@@ -59,6 +60,7 @@ export function mergeConfig(base: KitchenConfig, patch: unknown): KitchenConfig 
   if (inRange(p.maxPanes, 2, 16)) out.maxPanes = p.maxPanes
   for (const k of ['notifyNeedsYou', 'flashTaskbar', 'notifyBackgroundFail', 'quietHours', 'summaries', 'everyoneRoom', 'showAutoMemory', 'bulletinCook', 'helpers'] as const)
     if (isBool(p[k])) out[k] = p[k]
+  if (p.homeFolder === '' || isFolder(p.homeFolder)) out.homeFolder = p.homeFolder
   if (inRange(p.roomWakes, 0, 50)) out.roomWakes = p.roomWakes
   if (inRange(p.bulletinCookSince, 0, Number.MAX_SAFE_INTEGER)) out.bulletinCookSince = p.bulletinCookSince
   for (const k of ['quietFrom', 'quietTo'] as const) if (typeof p[k] === 'string' && TIME.test(p[k])) out[k] = p[k]

@@ -205,6 +205,7 @@ export interface KitchenConfig {
   bulletinCook: boolean // Claude Opus checks finished work and closes notes
   bulletinCookSince: number // when it was turned on (ms); set by saveConfig, only later stops are checked
   helpers: boolean // helpers start by themselves on a problem; off unless the owner turns it on
+  homeFolder: string // absolute folder that agents of the home folder work in; empty = the home folder itself
   roomWakes: number // 0-50: how often agents may wake each other in the Everyone room in a day
   quietHours: boolean
   quietFrom: string // HH:MM
